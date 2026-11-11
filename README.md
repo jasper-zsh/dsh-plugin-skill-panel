@@ -30,6 +30,8 @@
 
 “已加载”不是 DSH Skill Registry 的原生字段，而是插件根据持久化的 `tool/call`、`tool/result` 和 `skill-invocation` 会话事件推导。
 
+> DSH 2.x 适配（2026-09）：两处合同变化。① Client：`conversation.view` 槽位标准 prop `useSession` 的会话快照改为 `SessionSnapshot`（`running`/`removed`/`queue`/`pendingSubmissions` 等，无 `nodes`/`runningCalls`），revision 选择器全部可选访问，漂移时退化为仅 15 秒轮询。② Host：Session 事件日志私有化，读取面改为 `session.snapshotEvents()`（旧 `session.events` 已移除，访问得到 undefined，for-of 抛 "events is not iterable"）。
+
 ## 项目结构
 
 ```text

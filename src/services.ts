@@ -44,7 +44,12 @@ export interface SessionEventLike {
 export interface SessionLike {
   readonly id: string
   readonly header: { readonly cwd?: string; readonly agentPreset?: string }
-  readonly events: readonly SessionEventLike[]
+  /**
+   * DSH 2.x：Session 事件日志已私有化，公开读取面是 `snapshotEvents(from?, to?)`
+   * （返回冻结数组）。旧的可迭代 `session.events` 属性已移除，直接访问得到
+   * undefined，for-of 时抛 "events is not iterable"。
+   */
+  snapshotEvents(from?: number, to?: number): readonly SessionEventLike[]
 }
 
 interface SessionStoreLike {
@@ -62,7 +67,7 @@ interface AgentStoreLike {
 
 interface AgentPresetRegistryLike {
   serviceFor(agent: AgentLike, name: 'skills'): SkillRegistryLike | undefined
-  standingKeyFor(id?: string): Promise<unknown>
+  acquireScope(id?: string): Promise<{ readonly key: unknown } & AsyncDisposable>
 }
 
 interface WebResponseLike {

@@ -8,11 +8,16 @@ import type {
   SkillStatus,
 } from '../types'
 
+/**
+ * DSH 2.x 会话快照（`conversation.view` 槽位标准 prop `useSession` 的源）。
+ * 字段对齐 dsh-cordis-client-runner 的 `SessionSnapshot`：`nodes`/`runningCalls`
+ * 已在 DSH 槽位系统重写中移除，读取不存在的字段会让视图条目被错误边界退位。
+ */
 interface ConversationSnapshotLike {
-  readonly running: boolean
-  readonly removed: boolean
-  readonly nodes: readonly unknown[]
-  readonly runningCalls: readonly unknown[]
+  readonly running?: boolean
+  readonly removed?: boolean
+  readonly queue?: readonly unknown[]
+  readonly pendingSubmissions?: readonly unknown[]
 }
 
 export interface ConversationViewProps {
@@ -491,11 +496,12 @@ function CatalogPage({ state, global }: { state: CatalogState; global: boolean }
 }
 
 export function SessionSkillView({ sessionId, useSession }: ConversationViewProps) {
+  // 全字段可选访问：将来 DSH 再改快照形状时，这里退化为「仅 15 秒轮询」而不是崩溃。
   const revision = useSession((session) => [
     session.running ? '1' : '0',
     session.removed ? '1' : '0',
-    String(session.nodes.length),
-    String(session.runningCalls.length),
+    String(session.queue?.length ?? 0),
+    String(session.pendingSubmissions?.length ?? 0),
   ].join(':'))
   const state = useCatalog(sessionId, revision)
   return <CatalogPage state={state} global={false} />

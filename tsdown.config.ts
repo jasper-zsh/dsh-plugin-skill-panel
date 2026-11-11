@@ -12,7 +12,7 @@ export default defineConfig([
     target: 'es2024',
     fixedExtension: false,
     dts: false,
-    clean: true,
+    clean: false,
   },
   {
     name: `${id}/client`,

@@ -152,7 +152,7 @@ function projectSkill(skill: SkillSummaryLike, history?: SkillHistory): SkillIte
 
 function resolveSessionPreset(session: SessionLike): string | undefined {
   let preset = session.header.agentPreset
-  for (const event of session.events) {
+  for (const event of session.snapshotEvents()) {
     if (event.type !== 'agent-preset/selected') continue
     const selected = stringField(event.data, 'agentPreset')
     if (selected !== undefined) preset = selected
@@ -160,9 +160,9 @@ function resolveSessionPreset(session: SessionLike): string | undefined {
   return preset
 }
 
-async function standingScope(ctx: Context, preset?: string): Promise<unknown> {
+async function standingScope(ctx: Context, preset?: string): Promise<({ readonly key: unknown } & AsyncDisposable) | undefined> {
   try {
-    return await ctx.agentPresets.standingKeyFor(preset)
+    return await ctx.agentPresets.acquireScope(preset)
   } catch {
     return undefined
   }
@@ -172,24 +172,28 @@ async function registryForSession(ctx: Context, sessionId: string): Promise<{
   session: SessionLike
   registry: SkillRegistryLike
   scope: unknown
+  lease?: AsyncDisposable
 }> {
   const session = ctx.sessions.get(sessionId)
   if (session === undefined) throw new CatalogRequestError(404, `session "${sessionId}" not found`)
 
   const agent = ctx.agents.get(sessionId)
   const scopedRegistry = agent === undefined ? undefined : ctx.agentPresets.serviceFor(agent, 'skills')
-  const scope = agent ?? await standingScope(ctx, resolveSessionPreset(session))
+  const lease = agent === undefined ? await standingScope(ctx, resolveSessionPreset(session)) : undefined
+  const scope = agent ?? lease?.key
   return {
     session,
     registry: scopedRegistry ?? ctx.skills,
     scope,
+    lease,
   }
 }
 
 export async function createCatalogView(ctx: Context, sessionId?: string): Promise<SkillCatalogView> {
   const fetchedAt = new Date().toISOString()
   if (sessionId === undefined) {
-    const scope = await standingScope(ctx)
+    await using lease = await standingScope(ctx)
+    const scope = lease?.key
     const snapshot = await ctx.skills.snapshot({ scope })
     return {
       mode: 'global',
@@ -201,12 +205,13 @@ export async function createCatalogView(ctx: Context, sessionId?: string): Promi
     }
   }
 
-  const { session, registry, scope } = await registryForSession(ctx, sessionId)
+  const { session, registry, scope, lease } = await registryForSession(ctx, sessionId)
+  await using scopeLease = lease
   const snapshot = await registry.snapshot({
     ...(session.header.cwd === undefined ? {} : { cwd: session.header.cwd }),
     ...(scope === undefined ? {} : { scope }),
   })
-  const history = collectSkillHistory(session.events)
+  const history = collectSkillHistory(session.snapshotEvents())
 
   return {
     mode: 'session',
@@ -244,7 +249,8 @@ async function resolveSkillDefinition(
   assertSkillName(name)
 
   if (sessionId === undefined) {
-    const scope = await standingScope(ctx)
+    await using lease = await standingScope(ctx)
+    const scope = lease?.key
     const skill = await ctx.skills.get(name, { scope })
     if (skill === undefined || scopeOf(skill.source) !== 'global') {
       throw new CatalogRequestError(404, `skill "${name}" not found`)
@@ -252,7 +258,8 @@ async function resolveSkillDefinition(
     return skill
   }
 
-  const { session, registry, scope } = await registryForSession(ctx, sessionId)
+  const { session, registry, scope, lease } = await registryForSession(ctx, sessionId)
+  await using scopeLease = lease
   const skill = await registry.get(name, {
     ...(session.header.cwd === undefined ? {} : { cwd: session.header.cwd }),
     ...(scope === undefined ? {} : { scope }),

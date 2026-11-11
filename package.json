@@ -17,6 +17,7 @@
     "build": "tsdown",
     "dev": "tsdown --watch",
     "typecheck": "tsc --noEmit",
+    "test": "pnpm build && node --test tests/*.test.mjs",
     "prepare": "tsdown"
   },
   "dsh": {
